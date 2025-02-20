@@ -1,7 +1,15 @@
 import { DNSRecord } from '../types';
 import fetch from 'node-fetch';
+import * as dnsPacket from 'dns-packet';
+import * as dgram from 'dgram';
 
 export class DNSValidator {
+  private readonly DNS_SERVERS = [
+    { ip: '8.8.8.8', port: 53 },    // Google DNS
+    { ip: '1.1.1.1', port: 53 },    // Cloudflare DNS
+    { ip: '9.9.9.9', port: 53 }     // Quad9 DNS
+  ];
+
   async validate(identifier: string): Promise<{ isValid: boolean; pubkey?: string }> {
     try {
       const [username, domain] = identifier.split('@');
@@ -22,7 +30,6 @@ export class DNSValidator {
           };
         }
       } catch (error) {
-        // Fallback to DNS TXT record if well-known URL fails
         console.warn('Well-known URL check failed, falling back to DNS TXT records');
       }
 
@@ -50,16 +57,67 @@ export class DNSValidator {
   }
 
   private async queryDNSTxtRecords(domain: string): Promise<DNSRecord[]> {
-    // TODO: Implement actual DNS TXT record query
-    // For now, simulate with a mock implementation
-    return [
-      {
-        type: 'TXT',
-        name: domain,
-        value: 'nostr=user1:npub1...',
-        ttl: 3600
+    const socket = dgram.createSocket('udp4');
+    const records: DNSRecord[] = [];
+    let resolved = false;
+
+    for (const server of this.DNS_SERVERS) {
+      if (resolved) break;
+
+      try {
+        const packet = dnsPacket.encode({
+          type: 'query',
+          id: Math.floor(Math.random() * 65534) + 1,
+          flags: dnsPacket.RECURSION_DESIRED,
+          questions: [{
+            type: 'TXT',
+            name: domain
+          }]
+        });
+
+        const response = await new Promise<Buffer>((resolve, reject) => {
+          const timeout = setTimeout(() => {
+            socket.removeAllListeners();
+            reject(new Error('DNS query timeout'));
+          }, 5000);
+
+          socket.on('message', (message) => {
+            clearTimeout(timeout);
+            resolve(message);
+          });
+
+          socket.on('error', (error) => {
+            clearTimeout(timeout);
+            reject(error);
+          });
+
+          socket.send(packet, server.port, server.ip);
+        });
+
+        const decoded = dnsPacket.decode(response);
+        
+        if (decoded.answers && decoded.answers.length > 0) {
+          resolved = true;
+          decoded.answers.forEach(answer => {
+            if (answer.type === 'TXT') {
+              const txtStrings = answer.data.map((buf: Buffer) => buf.toString());
+              records.push({
+                type: 'TXT',
+                name: answer.name,
+                value: txtStrings.join(''),
+                ttl: answer.ttl
+              });
+            }
+          });
+        }
+      } catch (error) {
+        console.warn(`DNS query failed for server ${server.ip}:`, error);
+        continue;
       }
-    ];
+    }
+
+    socket.close();
+    return records;
   }
 
   private extractPubkeyFromTXT(txtRecord: string, username: string): string | undefined {
