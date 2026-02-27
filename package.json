@@ -1,6 +1,6 @@
 {
   "name": "nostr-metadata-utils",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Comprehensive metadata utilities for Nostr, including enhanced NIP-05 verification and badge generation",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
