@@ -1,5 +1,6 @@
 import { DNSRecord } from '../types';
 import fetch from 'node-fetch';
+// @ts-expect-error -- dns-packet has no type declarations
 import * as dnsPacket from 'dns-packet';
 import * as dgram from 'dgram';
 import crypto from 'crypto';
@@ -22,8 +23,8 @@ export class DNSValidator {
       try {
         const wellKnownUrl = `https://${domain}/.well-known/nostr.json?name=${username}`;
         const response = await fetch(wellKnownUrl);
-        const data = await response.json();
-        
+        const data = await response.json() as { names?: Record<string, string> };
+
         if (data.names && data.names[username]) {
           return {
             isValid: true,
@@ -99,7 +100,7 @@ export class DNSValidator {
         
         if (decoded.answers && decoded.answers.length > 0) {
           resolved = true;
-          decoded.answers.forEach(answer => {
+          decoded.answers.forEach((answer: { type: string; name: string; data: Buffer[]; ttl: number }) => {
             if (answer.type === 'TXT') {
               const txtStrings = answer.data.map((buf: Buffer) => buf.toString());
               records.push({

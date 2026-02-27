@@ -51,7 +51,7 @@ export class MetadataValidator {
         // result.signatureValid = await this.validateSignature(identifier, result.pubkey);
       }
 
-      result.isValid = (
+      result.isValid = Boolean(
         (!this.options.checkDNS || result.dnsValid) &&
         (!this.options.checkRelays || result.relaysValid) &&
         (!this.options.validateSignature || result.signatureValid)
