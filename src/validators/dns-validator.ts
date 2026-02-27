@@ -2,6 +2,7 @@ import { DNSRecord } from '../types';
 import fetch from 'node-fetch';
 import * as dnsPacket from 'dns-packet';
 import * as dgram from 'dgram';
+import crypto from 'crypto';
 
 export class DNSValidator {
   private readonly DNS_SERVERS = [
@@ -67,7 +68,7 @@ export class DNSValidator {
       try {
         const packet = dnsPacket.encode({
           type: 'query',
-          id: Math.floor(Math.random() * 65534) + 1,
+          id: crypto.randomBytes(2).readUInt16BE(0) || 1, // ensure non-zero
           flags: dnsPacket.RECURSION_DESIRED,
           questions: [{
             type: 'TXT',
