@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MetadataValidator } from '../core/metadata-validator';
+import { MetadataValidator } from '../core/metadata-validator.js';
 
 describe('MetadataValidator', () => {
   it('should create instance with default options', () => {

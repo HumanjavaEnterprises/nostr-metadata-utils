@@ -1,6 +1,6 @@
-import { VerificationOptions, VerificationResult, BadgeOptions } from '../types';
-import { DNSValidator } from '../validators/dns-validator';
-import { Cache } from '../utils/cache';
+import { VerificationOptions, VerificationResult, BadgeOptions } from '../types/index.js';
+import { DNSValidator } from '../validators/dns-validator.js';
+import { Cache } from '../utils/cache.js';
 
 export class MetadataValidator {
   private options: Required<VerificationOptions>;

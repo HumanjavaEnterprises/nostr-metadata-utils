@@ -1,4 +1,4 @@
-import { CacheEntry } from '../types';
+import { CacheEntry } from '../types/index.js';
 
 export class Cache<T> {
   private store: Map<string, CacheEntry<T>>;

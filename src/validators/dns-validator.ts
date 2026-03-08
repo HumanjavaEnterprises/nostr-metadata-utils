@@ -1,5 +1,4 @@
-import { DNSRecord } from '../types';
-import fetch from 'node-fetch';
+import { DNSRecord } from '../types/index.js';
 // @ts-expect-error -- dns-packet has no type declarations
 import * as dnsPacket from 'dns-packet';
 import * as dgram from 'dgram';
@@ -22,7 +21,7 @@ export class DNSValidator {
       // First try the well-known URL method
       try {
         const wellKnownUrl = `https://${domain}/.well-known/nostr.json?name=${username}`;
-        const response = await fetch(wellKnownUrl);
+        const response = await globalThis.fetch(wellKnownUrl);
         const data = await response.json() as { names?: Record<string, string> };
 
         if (data.names && data.names[username]) {
