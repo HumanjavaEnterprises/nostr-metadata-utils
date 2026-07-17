@@ -4,6 +4,19 @@ import * as dnsPacket from 'dns-packet';
 import * as dgram from 'dgram';
 import crypto from 'crypto';
 
+/**
+ * NIP-05/NIP-01 require pubkeys to be 32-byte lowercase hex (64 chars).
+ * Returns the normalized (trimmed, lowercased) pubkey if it conforms,
+ * otherwise undefined. Rejects npub-form, wrong-length, and non-hex values.
+ */
+export function normalizePubkey(value?: string): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const normalized = value.trim().toLowerCase();
+  return /^[0-9a-f]{64}$/.test(normalized) ? normalized : undefined;
+}
+
 export class DNSValidator {
   private readonly DNS_SERVERS = [
     { ip: '8.8.8.8', port: 53 },    // Google DNS
@@ -20,15 +33,21 @@ export class DNSValidator {
 
       // First try the well-known URL method
       try {
-        const wellKnownUrl = `https://${domain}/.well-known/nostr.json?name=${username}`;
+        const wellKnownUrl = `https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(username)}`;
         const response = await globalThis.fetch(wellKnownUrl);
+        if (!response.ok) {
+          throw new Error(`Well-known request failed with status ${response.status}`);
+        }
         const data = await response.json() as { names?: Record<string, string> };
 
-        if (data.names && data.names[username]) {
-          return {
-            isValid: true,
-            pubkey: data.names[username]
-          };
+        if (data.names && Object.prototype.hasOwnProperty.call(data.names, username)) {
+          // The domain answered authoritatively for this name. Accept the
+          // mapping only if the value is a valid 32-byte hex pubkey
+          // (NIP-05/NIP-01 require 64-char lowercase hex); reject npub,
+          // wrong-length, or garbage values instead of reporting them as
+          // verified.
+          const pubkey = normalizePubkey(data.names[username]);
+          return pubkey ? { isValid: true, pubkey } : { isValid: false };
         }
       } catch (error) {
         console.warn('Well-known URL check failed, falling back to DNS TXT records');
@@ -45,11 +64,8 @@ export class DNSValidator {
         return { isValid: false };
       }
 
-      const pubkey = this.extractPubkeyFromTXT(nostrRecord.value, username);
-      return {
-        isValid: !!pubkey,
-        pubkey
-      };
+      const pubkey = normalizePubkey(this.extractPubkeyFromTXT(nostrRecord.value, username));
+      return pubkey ? { isValid: true, pubkey } : { isValid: false };
 
     } catch (error) {
       console.error('DNS validation error:', error);

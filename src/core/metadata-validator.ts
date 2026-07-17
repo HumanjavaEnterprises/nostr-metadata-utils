@@ -51,10 +51,15 @@ export class MetadataValidator {
         // result.signatureValid = await this.validateSignature(identifier, result.pubkey);
       }
 
+      // Only AND-in a check's result when it was actually evaluated to a
+      // boolean. Relay checks and signature validation are not implemented
+      // yet, so their results stay undefined; treating "not evaluated" as a
+      // failure made verify() unable to ever return isValid=true with
+      // default options. undefined (not evaluated) passes; explicit false fails.
       result.isValid = Boolean(
-        (!this.options.checkDNS || result.dnsValid) &&
-        (!this.options.checkRelays || result.relaysValid) &&
-        (!this.options.validateSignature || result.signatureValid)
+        (!this.options.checkDNS || result.dnsValid === true) &&
+        (!this.options.checkRelays || result.relaysValid !== false) &&
+        (!this.options.validateSignature || result.signatureValid !== false)
       );
 
       // Cache successful results
