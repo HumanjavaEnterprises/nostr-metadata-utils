@@ -1,45 +1,15 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { MetadataValidator } from '../core/metadata-validator.js';
-import { DNSValidator, normalizePubkey } from '../validators/dns-validator.js';
+import { normalizePubkey } from '../core/nip05.js';
 
 const VALID_PUBKEY = 'a'.repeat(64);
 const OTHER_PUBKEY = 'b'.repeat(64);
 const NPUB_PUBKEY = 'npub1sn0wdenkukak0d9dfczzeacvhkrgz92ak56egt7vdgzn8pv2wfqqhrjdv9';
 
-/** Mock globalThis.fetch to serve a fixed .well-known/nostr.json payload. */
-function mockWellKnown(names: Record<string, string> | undefined, ok = true, status = 200): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn().mockResolvedValue({
-    ok,
-    status,
-    json: async () => (names === undefined ? {} : { names })
-  });
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
+/** Inject a fetch that serves a fixed .well-known/nostr.json payload. */
+function mockWellKnown(names: Record<string, string> | undefined, status = 200) {
+  return vi.fn(async () => new Response(JSON.stringify(names === undefined ? {} : { names }), { status })) as unknown as typeof fetch;
 }
-
-/** Mock globalThis.fetch to fail (network error), forcing the DNS TXT fallback. */
-function mockFetchFailure(): void {
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network unreachable')));
-}
-
-/** Stub the private DNS TXT query so tests never hit live DNS servers. */
-function stubTxtRecords(records: Array<{ type: string; name: string; value: string; ttl: number }>): void {
-  vi.spyOn(DNSValidator.prototype as unknown as { queryDNSTxtRecords: () => Promise<unknown> }, 'queryDNSTxtRecords')
-    .mockResolvedValue(records);
-}
-
-beforeEach(() => {
-  // Default: no TXT records unless a test provides them. Keeps every test
-  // deterministic and off the network.
-  stubTxtRecords([]);
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  vi.spyOn(console, 'error').mockImplementation(() => undefined);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
 
 describe('MetadataValidator', () => {
   it('should create instance with default options', () => {
@@ -48,79 +18,60 @@ describe('MetadataValidator', () => {
   });
 
   it('returns isValid=true with DEFAULT options for a genuine well-known name->pubkey mapping', async () => {
-    mockWellKnown({ alice: VALID_PUBKEY });
-    const validator = new MetadataValidator();
-    const result = await validator.verify('alice@example.com');
+    const fetch = mockWellKnown({ alice: VALID_PUBKEY });
+    const validator = new MetadataValidator({ fetch });
+    const result = await validator.verify('alice@example.com', VALID_PUBKEY);
     expect(result.isValid).toBe(true);
-    expect(result.dnsValid).toBe(true);
     expect(result.pubkey).toBe(VALID_PUBKEY);
     expect(result.identifier).toBe('alice@example.com');
   });
 
   it('normalizes uppercase hex pubkeys to lowercase and verifies', async () => {
-    mockWellKnown({ alice: VALID_PUBKEY.toUpperCase() });
-    const validator = new MetadataValidator();
-    const result = await validator.verify('alice@example.com');
+    const fetch = mockWellKnown({ alice: VALID_PUBKEY.toUpperCase() });
+    const validator = new MetadataValidator({ fetch });
+    const result = await validator.verify('alice@example.com', VALID_PUBKEY);
     expect(result.isValid).toBe(true);
     expect(result.pubkey).toBe(VALID_PUBKEY);
   });
 
   it('does not verify when the well-known mapping is for a different name', async () => {
-    mockWellKnown({ bob: OTHER_PUBKEY });
-    const validator = new MetadataValidator();
-    const result = await validator.verify('alice@example.com');
+    const fetch = mockWellKnown({ bob: OTHER_PUBKEY });
+    const validator = new MetadataValidator({ fetch });
+    const result = await validator.verify('alice@example.com', VALID_PUBKEY);
     expect(result.isValid).toBe(false);
     expect(result.pubkey).toBeUndefined();
   });
 
   it('rejects an npub-form pubkey instead of reporting it verified', async () => {
-    mockWellKnown({ alice: NPUB_PUBKEY });
-    const validator = new MetadataValidator();
-    const result = await validator.verify('alice@example.com');
+    const fetch = mockWellKnown({ alice: NPUB_PUBKEY });
+    const validator = new MetadataValidator({ fetch });
+    const result = await validator.verify('alice@example.com', VALID_PUBKEY);
     expect(result.isValid).toBe(false);
     expect(result.pubkey).toBeUndefined();
   });
 
   it('rejects malformed / wrong-length hex pubkeys', async () => {
     for (const bad of ['not-a-key', 'abc123', 'z'.repeat(64), VALID_PUBKEY + 'aa', '']) {
-      mockWellKnown({ alice: bad });
-      const validator = new MetadataValidator();
-      const result = await validator.verify('alice@example.com');
+      const fetch = mockWellKnown({ alice: bad });
+      const validator = new MetadataValidator({ fetch });
+      const result = await validator.verify('alice@example.com', VALID_PUBKEY);
       expect(result.isValid).toBe(false);
       expect(result.pubkey).toBeUndefined();
     }
   });
 
   it('rejects invalid identifier formats', async () => {
-    mockWellKnown({ alice: VALID_PUBKEY });
-    const validator = new MetadataValidator();
-    const result = await validator.verify('no-at-sign');
+    const fetch = mockWellKnown({ alice: VALID_PUBKEY });
+    const validator = new MetadataValidator({ fetch });
+    const result = await validator.verify('no-at-sign', VALID_PUBKEY);
     expect(result.isValid).toBe(false);
-  });
-
-  it('falls back to DNS TXT records when the well-known fetch fails', async () => {
-    mockFetchFailure();
-    stubTxtRecords([{ type: 'TXT', name: 'example.com', value: `nostr=alice:${VALID_PUBKEY}`, ttl: 300 }]);
-    const validator = new MetadataValidator();
-    const result = await validator.verify('alice@example.com');
-    expect(result.isValid).toBe(true);
-    expect(result.pubkey).toBe(VALID_PUBKEY);
-  });
-
-  it('rejects npub/garbage pubkeys from the DNS TXT fallback path too', async () => {
-    mockFetchFailure();
-    stubTxtRecords([{ type: 'TXT', name: 'example.com', value: `nostr=alice:${NPUB_PUBKEY}`, ttl: 300 }]);
-    const validator = new MetadataValidator();
-    const result = await validator.verify('alice@example.com');
-    expect(result.isValid).toBe(false);
-    expect(result.pubkey).toBeUndefined();
   });
 
   it('should handle batch verification', async () => {
-    mockWellKnown({ alice: VALID_PUBKEY });
-    const validator = new MetadataValidator();
+    const fetch = mockWellKnown({ alice: VALID_PUBKEY });
+    const validator = new MetadataValidator({ fetch });
     const identifiers = ['alice@example.com', 'bob@example.com'];
-    const results = await validator.verifyBatch(identifiers);
+    const results = await validator.verifyBatch(identifiers.map(identifier => ({ identifier, pubkey: VALID_PUBKEY })));
     expect(results).toHaveLength(2);
     expect(results[0].identifier).toBe(identifiers[0]);
     expect(results[0].isValid).toBe(true);
@@ -129,10 +80,9 @@ describe('MetadataValidator', () => {
   });
 
   it('generates a "Verified" badge for a valid identifier', async () => {
-    mockWellKnown({ alice: VALID_PUBKEY });
-    const validator = new MetadataValidator();
-    const badge = await validator.generateBadge('alice@example.com', {
-      style: 'modern',
+    const fetch = mockWellKnown({ alice: VALID_PUBKEY });
+    const validator = new MetadataValidator({ fetch });
+    const badge = await validator.generateBadge('alice@example.com', VALID_PUBKEY, {
       colors: { background: '#1a1a1a', text: '#ffffff' }
     });
     expect(badge).toContain('svg');
@@ -140,9 +90,9 @@ describe('MetadataValidator', () => {
   });
 
   it('generates an "Unverified" badge for an invalid identifier', async () => {
-    mockWellKnown({});
-    const validator = new MetadataValidator();
-    const badge = await validator.generateBadge('alice@example.com');
+    const fetch = mockWellKnown({});
+    const validator = new MetadataValidator({ fetch });
+    const badge = await validator.generateBadge('alice@example.com', VALID_PUBKEY);
     expect(badge).toContain('✗ Unverified');
   });
 });

@@ -1,16 +1,10 @@
 # nostr-metadata-utils
 
-A comprehensive utility library for handling Nostr metadata, including enhanced NIP-05 verification and badge generation.
+NIP-05 verification for Nostr: check that a `name@domain` identifier really belongs to the pubkey that claims it, plus a small verification badge.
 
+Standard Web APIs only (`fetch`, `AbortController`, streams), no runtime dependencies. Runs on Node >= 20 and Cloudflare Workers.
 
-## Features
-
-- 🔍 NIP-05 verification via both well-known URL and DNS TXT records
-- 🎯 Multiple DNS server fallback (Google, Cloudflare, Quad9)
-- 🏷️ Verification badge generation
-- 📦 Built-in caching system
-- 🚀 Batch verification support
-- 📊 Status monitoring capabilities
+This package handles NIP-05 only (no NIP-11 or kind-0 parsing).
 
 ## Installation
 
@@ -20,9 +14,14 @@ npm install nostr-metadata-utils
 
 ## Usage
 
-### Basic Verification
+### Verify a claim
 
-Works with `import` and, from 0.3.0, `require`:
+A NIP-05 identifier is only meaningful together with the pubkey that claims it
+(for example, the author of the kind-0 event whose `nip05` field you are
+showing). `verify()` requires that pubkey and is valid only when the domain's
+`/.well-known/nostr.json` lists the name for exactly that key.
+
+Works with `import` and, since 0.3.0, `require`:
 
 ```javascript
 const { MetadataValidator } = require('nostr-metadata-utils');
@@ -32,85 +31,103 @@ const { MetadataValidator } = require('nostr-metadata-utils');
 import { MetadataValidator } from 'nostr-metadata-utils';
 
 const validator = new MetadataValidator({
-  cacheTimeout: 3600,  // 1 hour
-  retryAttempts: 3,
-  verificationTimeout: 5000
+  cacheTimeout: 3600,        // seconds a successful lookup is cached
+  verificationTimeout: 5000  // ms for the whole well-known request
 });
 
-// Verify a single identifier
-const result = await validator.verify('username@domain.com');
-console.log(result);
+// kind0.pubkey is the 64-char hex pubkey of the event author
+const result = await validator.verify('bob@example.com', kind0.pubkey);
 // {
-//   identifier: 'username@domain.com',
+//   identifier: 'bob@example.com',
 //   isValid: true,
-//   pubkey: 'npub1...',
-//   dnsValid: true,
-//   timestamp: 1645356789
+//   pubkey: 'b0635d6a9851d3aed0cd6c495b282167acf761729078d975fc341b22650b07b9',
+//   relays: ['wss://relay.example.com'],
+//   timestamp: 1762800000000
 // }
+// On failure: { identifier, isValid: false, error: '...', timestamp }
 
-// Batch verification
+// Batch verification (at most `batchConcurrency` requests at once, default 5)
 const results = await validator.verifyBatch([
-  'user1@domain.com',
-  'user2@domain.com'
+  { identifier: 'user1@example.com', pubkey: pubkey1 },
+  { identifier: 'user2@example.com', pubkey: pubkey2 }
 ]);
 ```
 
-### Badge Generation
+### Resolve without a claim
 
 ```typescript
-const badge = await validator.generateBadge('username@domain.com', {
-  style: 'modern',
-  size: 'large',
-  colors: {
-    background: '#1a1a1a',
-    text: '#ffffff',
-    border: '#333333'
-  }
+import { resolveNip05, parseNip05Identifier } from 'nostr-metadata-utils';
+
+parseNip05Identifier('Bob@Example.com'); // { name: 'bob', domain: 'example.com' }
+parseNip05Identifier('bob@example.com/x.json?'); // null
+
+const { pubkey, relays } = await resolveNip05('bob@example.com'); // throws on any failure
+```
+
+`resolveNip05` only tells you what the domain says. Compare the returned pubkey with the claimant's yourself, or use `verify()`.
+
+### Badge
+
+```typescript
+const svg = await validator.generateBadge('bob@example.com', kind0.pubkey, {
+  colors: { background: '#1a1a1a', text: '#ffffff', border: '#333333' }
 });
 ```
 
-### Status Monitoring
+Colors must be hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`); anything else throws a `TypeError`.
+
+### Status monitoring
 
 ```typescript
-validator.watchStatus('username@domain.com', (status) => {
-  console.log('Verification status changed:', status);
-});
+const stop = validator.watchStatus('bob@example.com', kind0.pubkey, (status) => {
+  console.log('Verification status:', status.isValid);
+}, 60_000);
+// later
+stop();
 ```
 
-## API Documentation
+## How verification works
 
-### MetadataValidator
+- The identifier is parsed strictly: local part `a-z0-9-_.` (case-insensitive, lowercased), domain a bare hostname (no path, query, fragment, port, credentials, IP literal or `localhost`).
+- It fetches `https://<domain>/.well-known/nostr.json?name=<name>` with `redirect: 'manual'` and treats any redirect response as a failure (NIP-05: redirects must be ignored), with a timeout and a response size cap (64 KiB by default).
+- The listed value must be 64-char hex and must equal the claimed pubkey.
+- There is no DNS TXT fallback: NIP-05 defines none.
+- Any failure returns `isValid: false` with an `error`; `verify()` never throws.
+- Server-side SSRF: IP literals (including hex/short IPv4 forms) and `localhost` are refused, but a public hostname that *resolves* to a private or loopback address cannot be blocked at this layer (it would need DNS resolution, which Workers do not expose). If you verify untrusted identifiers from inside a private network, restrict egress at the network layer.
 
-#### Constructor Options
+## API
 
-- `cacheTimeout`: Cache duration in seconds (default: 3600)
-- `retryAttempts`: Number of retry attempts for failed verifications (default: 3)
-- `verificationTimeout`: Timeout for verification requests in ms (default: 5000)
-- `checkDNS`: Enable DNS verification (default: true)
-- `checkRelays`: Enable relay verification (default: true)
-- `validateSignature`: Enable signature validation (default: true)
+### `new MetadataValidator(options?)`
 
-#### Methods
+- `cacheTimeout`: seconds a successful lookup is cached (default 3600)
+- `maxCacheEntries`: cache size limit (default 1000)
+- `verificationTimeout`: ms for the whole well-known request (default 5000)
+- `maxResponseBytes`: maximum well-known response size (default 65536)
+- `batchConcurrency`: maximum concurrent requests in `verifyBatch` (default 5)
+- `fetch`: custom fetch implementation (default `globalThis.fetch`)
 
-- `verify(identifier: string): Promise<VerificationResult>`
-- `verifyBatch(identifiers: string[]): Promise<VerificationResult[]>`
-- `generateBadge(identifier: string, options?: BadgeOptions): Promise<string>`
-- `watchStatus(identifier: string, callback: (status: VerificationResult) => void): () => void`
+Methods:
+
+- `verify(identifier: string, pubkey: string): Promise<VerificationResult>`
+- `verifyBatch(entries: { identifier: string; pubkey: string }[]): Promise<VerificationResult[]>`
+- `generateBadge(identifier: string, pubkey: string, options?: BadgeOptions): Promise<string>`
+- `watchStatus(identifier: string, pubkey: string, callback: (status: VerificationResult) => void, intervalMs?: number): () => void`
+
+### Functions
+
+- `parseNip05Identifier(identifier): { name, domain } | null`
+- `resolveNip05(identifier, { fetch?, timeoutMs?, maxResponseBytes? }): Promise<{ pubkey, relays }>`
+- `normalizePubkey(value): string | undefined`
+
+See [CHANGELOG.md](CHANGELOG.md) for breaking changes in 0.4.0.
 
 ## Contributing
 
-Contributions are welcome! Please read our [Contributing Guide](CONTRIBUTING.md) for details on our code of conduct and the process for submitting pull requests.
+Contributions are welcome. See the [Contributing Guide](https://github.com/HumanjavaEnterprises/nostr-metadata-utils/blob/main/CONTRIBUTING.md).
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Acknowledgments
-
-- Built with TypeScript
-- Inspired by the Nostr community
-- Uses DNS resolution techniques from various open-source projects
-
+MIT, see [LICENSE](LICENSE).
 
 ---
 
