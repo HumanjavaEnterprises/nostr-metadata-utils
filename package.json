@@ -1,6 +1,6 @@
 {
   "name": "nostr-metadata-utils",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Comprehensive metadata utilities for Nostr, including enhanced NIP-05 verification and badge generation",
   "type": "module",
   "main": "dist/index.js",
@@ -8,11 +8,12 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "require": "./dist/cjs/index.js"
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && tsc -p tsconfig.cjs.json && node -e \"require('fs').writeFileSync('dist/cjs/package.json', JSON.stringify({type:'commonjs'})+'\\\\n')\"",
     "test": "vitest run",
     "test:watch": "vitest",
     "prepublishOnly": "npm run build && npm run test"
@@ -40,7 +41,7 @@
   "devDependencies": {
     "@types/node": "^26.1.1",
     "typescript": "^5.9.3",
-    "vitest": "^4.0.0"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "dns-packet": "^5.6.1"

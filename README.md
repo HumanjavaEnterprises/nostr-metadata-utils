@@ -28,6 +28,12 @@ npm install nostr-metadata-utils
 
 ### Basic Verification
 
+Works with `import` and, from 0.3.0, `require`:
+
+```javascript
+const { MetadataValidator } = require('nostr-metadata-utils');
+```
+
 ```typescript
 import { MetadataValidator } from 'nostr-metadata-utils';
 

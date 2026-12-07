@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] - 2026-12-07
+
+### Added
+- CommonJS support: `require("nostr-metadata-utils")` now works alongside `import`.
+  The build adds `dist/cjs`, marked with its own `package.json`.
+
+### Security
+- Development tools updated; no change to what the package depends on.
+
 ## [0.2.2] - 2026-07-17
 
 ### Fixed
