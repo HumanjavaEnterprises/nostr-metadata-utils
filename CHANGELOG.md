@@ -6,7 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - CommonJS support: `require("nostr-metadata-utils")` now works alongside `import`.
-  The build adds `dist/cjs`, marked with its own `package.json`.
+  The build adds `dist/cjs`, marked with its own `package.json`, with its own type
+  declarations, so TypeScript projects that use `require` get CommonJS types.
+
+### Changed
+- `main` points at the CommonJS build, for older tools that ignore `exports`.
+- The build clears `dist` first, so files from earlier builds are not published.
 
 ### Security
 - Development tools updated; no change to what the package depends on.

@@ -2,12 +2,6 @@
 
 A comprehensive utility library for handling Nostr metadata, including enhanced NIP-05 verification and badge generation.
 
-> **Release note — v0.2.2 (staged, pending publish).** Part of the coordinated
-> 2026-07 correctness pass across the Nostr library family, verified against a
-> shared known-answer vector set (NIP-44 v2 / NIP-49 / NIP-19 TLV / BIP-340). This
-> release fixes NIP-05 verification (default-options validity) and enforces 32-byte
-> hex pubkey validation on resolved identifiers — see [CHANGELOG.md](CHANGELOG.md).
-> The family dogfoods only its own libraries — no upstream `nostr-tools` dependency.
 
 ## Features
 
