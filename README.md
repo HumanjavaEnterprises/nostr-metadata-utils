@@ -110,3 +110,10 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - Built with TypeScript
 - Inspired by the Nostr community
 - Uses DNS resolution techniques from various open-source projects
+
+
+---
+
+## Support
+
+☕ If this project saved you time or taught you something, you can [buy me a coffee](https://buymeacoffee.com/vveerrgg). Built and shared freely by [@vveerrgg](https://github.com/vveerrgg).
