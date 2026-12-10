@@ -2,7 +2,7 @@
 
 NIP-05 verification for Nostr: check that a `name@domain` identifier really belongs to the pubkey that claims it, plus a small verification badge.
 
-Standard Web APIs only (`fetch`, `AbortController`, streams), no runtime dependencies. Runs on Node >= 20 and Cloudflare Workers.
+Standard Web APIs only (`fetch`, `AbortController`, streams), no runtime dependencies. Runs on Node >= 22.12 and Cloudflare Workers.
 
 This package handles NIP-05 only (no NIP-11 or kind-0 parsing).
 

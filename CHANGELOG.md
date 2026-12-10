@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 Security release from the 2026-11-10 review. 0.3.x and earlier are not safe as a verification primitive: upgrade.
 
 ### Breaking
+- **Node.js 22.12 or newer is required** (`engines`). Node 20 is past end of life. CI now runs on Node 22, 24 and 26.
 - **`verify(identifier, pubkey)` now requires the claimed pubkey** and is valid only when the domain lists the name for exactly that key. Before, any name the domain listed (for any key) verified, so a kind-0 claiming `jack@cash.app` under someone else's key showed as verified. A missing or malformed pubkey fails closed.
 - `verifyBatch` takes `{ identifier, pubkey }[]` instead of `string[]`, and runs at most `batchConcurrency` (default 5) requests at once.
 - `generateBadge(identifier, pubkey, options)` and `watchStatus(identifier, pubkey, callback, intervalMs = 60000)` take the pubkey too. `watchStatus` no longer uses `verificationTimeout` as its interval.
