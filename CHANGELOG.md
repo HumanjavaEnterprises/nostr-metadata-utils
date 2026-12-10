@@ -16,7 +16,6 @@ Security release from the 2026-11-10 review. 0.3.x and earlier are not safe as a
 - `VerificationResult` drops `dnsValid` / `relaysValid` / `signatureValid`; `pubkey` is set only when `isValid`; `relays` added.
 - `BadgeOptions` drops the unused `style` / `size` / `animation`. Colors must be hex or `generateBadge` throws a `TypeError`.
 - Identifiers are parsed strictly (see Fixed), ASCII only; identifiers that used to "work" with odd characters, ports or paths are now rejected.
-- `engines.node` is now `>=20`.
 
 ### Fixed
 - Strict NIP-05 identifier parsing: local part `a-z0-9-_.`, lowercased (NIP-05 names are case-insensitive, so `BOB@d` now matches `names.bob`); the domain must be a bare hostname. `bob@victim.example/uploads/evil.json?` used to fetch an attacker-chosen path and verify.
@@ -25,7 +24,7 @@ Security release from the 2026-11-10 review. 0.3.x and earlier are not safe as a
 - `generateBadge` can no longer inject SVG/HTML through color options. `border` is now applied.
 - No more console output.
 - `watchStatus`: a throwing callback no longer causes an unhandled rejection; the timer is unref'd on Node.
-- Non-finite, NaN or non-positive numeric options fall back to their defaults; `verifyBatch` tolerates malformed entries (returns an invalid result).
+- Non-finite, NaN or non-positive numeric options fall back to their defaults (`cacheTimeout: 0` is allowed and turns caching off); `verifyBatch` tolerates malformed entries (returns an invalid result).
 - The cache stores lookups, not verdicts, and is bounded (`maxCacheEntries`, default 1000).
 
 ### Added

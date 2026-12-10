@@ -2,7 +2,7 @@
  * NIP-05 identifier parsing and `.well-known/nostr.json` resolution.
  *
  * Uses only standard Web APIs (fetch, AbortController, ReadableStream,
- * TextDecoder), so it runs on Node >= 20, Cloudflare Workers and browsers.
+ * TextDecoder), so it runs on Node >= 22.12, Cloudflare Workers and browsers.
  * `fetch` is injectable for tests and custom transports.
  */
 
@@ -108,7 +108,7 @@ class Nip05Timeout extends Error {
   }
 }
 
-async function readCapped(response: Response, maxBytes: number): Promise<string> {
+async function readCapped(response: Response, maxBytes: number, signal?: AbortSignal): Promise<string> {
   const declared = response.headers?.get?.('content-length');
   if (declared !== null && declared !== undefined && Number(declared) > maxBytes) {
     throw new Error(`NIP-05 response too large (${declared} > ${maxBytes} bytes)`);
@@ -128,6 +128,11 @@ async function readCapped(response: Response, maxBytes: number): Promise<string>
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
+    if (signal?.aborted) {
+      // A custom fetch may ignore the abort signal: stop reading once the timeout has fired.
+      await reader.cancel().catch(() => undefined);
+      throw new Error('NIP-05 request aborted');
+    }
     total += value.byteLength;
     if (total > maxBytes) {
       await reader.cancel().catch(() => undefined);
@@ -210,7 +215,7 @@ export async function resolveNip05(identifier: string, options: Nip05ResolveOpti
     if (response.status !== 200) {
       throw new Error(`NIP-05 well-known request failed with status ${response.status}`);
     }
-    const text = await readCapped(response, maxBytes);
+    const text = await readCapped(response, maxBytes, controller.signal);
     let data: unknown;
     try {
       data = JSON.parse(text);

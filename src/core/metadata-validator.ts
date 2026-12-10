@@ -24,6 +24,11 @@ function badgeColor(value: string | undefined, fallback: string, field: string):
   return value;
 }
 
+/** Cache lifetime in seconds: 0 turns caching off; anything that is not a finite number >= 0 means the default. */
+function cacheSeconds(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 3600;
+}
+
 export class MetadataValidator {
   private readonly timeoutMs: number;
   private readonly maxResponseBytes: number;
@@ -44,7 +49,7 @@ export class MetadataValidator {
     this.maxResponseBytes = positiveOr(options.maxResponseBytes, DEFAULT_MAX_RESPONSE_BYTES);
     this.batchConcurrency = Math.max(1, Math.floor(positiveOr(options.batchConcurrency, 5)));
     this.fetchImpl = options.fetch;
-    this.cache = new Cache<Nip05Resolution>(options.cacheTimeout ?? 3600, positiveOr(options.maxCacheEntries, 1000));
+    this.cache = new Cache<Nip05Resolution>(cacheSeconds(options.cacheTimeout), positiveOr(options.maxCacheEntries, 1000));
   }
 
   /**
